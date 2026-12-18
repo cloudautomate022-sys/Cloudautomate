@@ -3,12 +3,64 @@ document.addEventListener('DOMContentLoaded', () => {
   const STORAGE_KEY = 'cloudAutomateTeamState';
   const HISTORY_KEY = 'cloudAutomateTeamHistory';
   const CONTACT_MESSAGES_KEY = 'cloudAutomateContactMessages';
+  const THEME_KEY = 'cloudAutomateTheme';
+  const LANGUAGE_KEY = 'cloudAutomateLanguage';
   const MAX_HISTORY_ITEMS = 8;
   const TEAM_API_URL = '/api/team';
+  const SUPPORTED_LANGUAGES = ['en', 'it', 'es'];
+  const TRANSLATIONS = window.CLOUD_I18N || {};
+  const FALLBACK_MEMBER_PHOTO =
+    'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=800&q=80';
+  const FALLBACK_TEAM_PHOTO =
+    'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1400&q=80';
+
+  let currentLanguage = 'en';
+  let currentTheme = 'dark';
+
+  function t(key, fallback = '') {
+    const bundle = TRANSLATIONS[currentLanguage] || {};
+    const englishBundle = TRANSLATIONS.en || {};
+
+    if (Object.prototype.hasOwnProperty.call(bundle, key)) {
+      return bundle[key];
+    }
+    if (Object.prototype.hasOwnProperty.call(englishBundle, key)) {
+      return englishBundle[key];
+    }
+    return fallback || key;
+  }
+
+  function getStoredLanguage() {
+    try {
+      const savedLanguage = localStorage.getItem(LANGUAGE_KEY);
+      if (SUPPORTED_LANGUAGES.includes(savedLanguage)) {
+        return savedLanguage;
+      }
+    } catch (error) {
+      // ignore storage errors
+    }
+
+    const browserLanguage = (navigator.language || 'en').slice(0, 2).toLowerCase();
+    return SUPPORTED_LANGUAGES.includes(browserLanguage) ? browserLanguage : 'en';
+  }
+
+  function getStoredTheme() {
+    try {
+      return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+    } catch (error) {
+      return 'dark';
+    }
+  }
+
+  function updateYear() {
+    const year = document.getElementById('year');
+    if (year) {
+      year.textContent = new Date().getFullYear();
+    }
+  }
 
   const defaultTeamState = {
-    summary:
-      'Our team combines security thinking, hands-on technical expertise, and a practical approach to digital growth. We work closely with businesses to design resilient systems, streamline operations, and deliver measurable results.',
+    summary: '',
     photo:
       'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1400&q=80',
     members: [
@@ -35,11 +87,6 @@ document.addEventListener('DOMContentLoaded', () => {
       },
     ],
   };
-
-  const year = document.getElementById('year');
-  if (year) {
-    year.textContent = new Date().getFullYear();
-  }
 
   function fileToDataUrl(file) {
     return new Promise((resolve, reject) => {
@@ -104,6 +151,93 @@ document.addEventListener('DOMContentLoaded', () => {
   const teamAdminPanel = document.getElementById('teamAdminPanel');
   const adminToggleButtons = document.querySelectorAll('[data-admin-toggle]');
   const closeAdminButtons = document.querySelectorAll('[data-close-admin]');
+  const themeToggle = document.getElementById('themeToggle');
+  const languageSelect = document.getElementById('languageSelect');
+
+  function updateThemeToggleLabel() {
+    if (!themeToggle) {
+      return;
+    }
+
+    const isLight = currentTheme === 'light';
+    const label = isLight ? t('theme.toDark', 'Switch to dark mode') : t('theme.toLight', 'Switch to light mode');
+    themeToggle.setAttribute('aria-label', label);
+    themeToggle.setAttribute('title', label);
+    themeToggle.setAttribute('aria-pressed', String(isLight));
+  }
+
+  function applyTheme(theme) {
+    currentTheme = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    try {
+      localStorage.setItem(THEME_KEY, currentTheme);
+    } catch (error) {
+      // ignore storage errors
+    }
+    updateThemeToggleLabel();
+  }
+
+  themeToggle?.addEventListener('click', () => {
+    applyTheme(currentTheme === 'light' ? 'dark' : 'light');
+  });
+
+  function updateMemberFormLabels() {
+    if (memberFormSubmitButton) {
+      memberFormSubmitButton.textContent = editingMemberId
+        ? t('admin.updateMember', 'Update member')
+        : t('admin.addMember', 'Add member');
+    }
+    if (memberFormCancelButton) {
+      memberFormCancelButton.textContent = t('admin.cancelEdit', 'Cancel edit');
+    }
+  }
+
+  function applyLanguage(language) {
+    currentLanguage = SUPPORTED_LANGUAGES.includes(language) ? language : 'en';
+    document.documentElement.lang = currentLanguage;
+    try {
+      localStorage.setItem(LANGUAGE_KEY, currentLanguage);
+    } catch (error) {
+      // ignore storage errors
+    }
+
+    document.querySelectorAll('[data-i18n]').forEach((element) => {
+      element.textContent = t(element.dataset.i18n, element.textContent);
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach((element) => {
+      element.innerHTML = t(element.dataset.i18nHtml, element.innerHTML);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
+      element.setAttribute('placeholder', t(element.dataset.i18nPlaceholder, element.getAttribute('placeholder') || ''));
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach((element) => {
+      element.setAttribute('aria-label', t(element.dataset.i18nAria, element.getAttribute('aria-label') || ''));
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((element) => {
+      element.setAttribute('title', t(element.dataset.i18nTitle, element.getAttribute('title') || ''));
+    });
+    document.querySelectorAll('[data-i18n-alt]').forEach((element) => {
+      element.setAttribute('alt', t(element.dataset.i18nAlt, element.getAttribute('alt') || ''));
+    });
+    document.querySelectorAll('[data-i18n-content]').forEach((element) => {
+      element.setAttribute('content', t(element.dataset.i18nContent, element.getAttribute('content') || ''));
+    });
+
+    if (languageSelect) {
+      languageSelect.value = currentLanguage;
+    }
+
+    updateYear();
+    updateThemeToggleLabel();
+    updateMemberFormLabels();
+    renderHistory();
+    renderContactMessages();
+    renderTeam();
+  }
+
+  languageSelect?.addEventListener('change', (event) => {
+    applyLanguage(event.target.value);
+  });
 
   async function getStoredState() {
     try {
@@ -204,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function escapeHtml(value = '') {
-    return value
+    return String(value ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -239,7 +373,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const messages = getContactMessages();
     if (!messages.length) {
-      contactMessagesList.innerHTML = '<li class="member-empty">No customer messages yet.</li>';
+      contactMessagesList.innerHTML = `<li class="member-empty">${escapeHtml(t('admin.noMessages', 'No customer messages yet.'))}</li>`;
       return;
     }
 
@@ -248,12 +382,12 @@ document.addEventListener('DOMContentLoaded', () => {
         (message) => `
           <li class="member-item history-item message-item">
             <div class="member-content">
-              <h4>${escapeHtml(message.name || 'Unknown')} - ${escapeHtml(message.company || 'No company')}</h4>
-              <p>${escapeHtml(message.email || 'No email')}</p>
+              <h4>${escapeHtml(message.name || t('admin.unknown', 'Unknown'))} - ${escapeHtml(message.company || t('admin.noCompany', 'No company'))}</h4>
+              <p>${escapeHtml(message.email || t('admin.noEmail', 'No email'))}</p>
               <p>${escapeHtml(message.createdAt || new Date().toLocaleString())}</p>
-              <p>${escapeHtml(message.message || 'No message provided')}</p>
+              <p>${escapeHtml(message.message || t('admin.noMessage', 'No message provided'))}</p>
             </div>
-            <button type="button" class="button button-secondary member-delete" data-message-id="${message.id}">Delete</button>
+            <button type="button" class="button button-secondary member-delete" data-message-id="${message.id}">${escapeHtml(t('admin.delete', 'Delete'))}</button>
           </li>
         `
       )
@@ -269,15 +403,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function exportContactMessages(filename = 'download.txt') {
     const messages = getContactMessages();
-    const header = 'Cloud Automate Contact Messages\n';
+    const header = `${t('export.header', 'Cloud Automate Contact Messages')}\n`;
     const body = messages.length
       ? messages
           .map(
             (message) =>
-              `Date: ${message.createdAt || new Date().toLocaleString()}\nName: ${message.name || 'Unknown'}\nEmail: ${message.email || 'No email'}\nCompany: ${message.company || 'No company'}\nMessage: ${message.message || 'No message provided'}\n---`
+              `${t('export.date', 'Date')}: ${message.createdAt || new Date().toLocaleString()}\n${t('export.name', 'Name')}: ${message.name || t('admin.unknown', 'Unknown')}\n${t('export.email', 'Email')}: ${message.email || t('admin.noEmail', 'No email')}\n${t('export.company', 'Company')}: ${message.company || t('admin.noCompany', 'No company')}\n${t('export.message', 'Message')}: ${message.message || t('admin.noMessage', 'No message provided')}\n---`
           )
           .join('\n')
-      : 'No customer messages yet.';
+      : t('export.none', 'No customer messages yet.');
 
     const blob = new Blob([header + body], { type: 'text/plain;charset=utf-8' });
     const link = document.createElement('a');
@@ -298,23 +432,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const history = getHistory();
     if (!history.length) {
-      historyList.innerHTML = '<li class="member-empty">No previous versions saved yet.</li>';
+      historyList.innerHTML = `<li class="member-empty">${escapeHtml(t('admin.noHistory', 'No previous versions saved yet.'))}</li>`;
       return;
     }
 
     historyList.innerHTML = history
-      .map(
-        (entry) => `
+      .map((entry) => {
+        const memberCount = Array.isArray(entry.members) ? entry.members.length : 0;
+        const countTemplate =
+          memberCount === 1 ? t('admin.memberCountOne', '{count} member') : t('admin.memberCountMany', '{count} members');
+        const countLabel = countTemplate.replace('{count}', String(memberCount));
+
+        return `
           <li class="member-item history-item">
-            <img src="${entry.photo || 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1400&q=80'}" alt="Saved team snapshot" />
+            <img src="${escapeHtml(entry.photo || FALLBACK_TEAM_PHOTO)}" alt="${escapeHtml(t('admin.savedSnapshotAlt', 'Saved team snapshot'))}" />
             <div class="member-content">
-              <h4>${entry.timestamp}</h4>
-              <p>${entry.members.length} member${entry.members.length === 1 ? '' : 's'}</p>
+              <h4>${escapeHtml(entry.timestamp)}</h4>
+              <p>${escapeHtml(countLabel)}</p>
             </div>
-            <button type="button" class="button button-secondary member-delete" data-history-id="${entry.id}">Restore</button>
+            <button type="button" class="button button-secondary member-delete" data-history-id="${entry.id}">${escapeHtml(t('admin.restore', 'Restore'))}</button>
           </li>
-        `
-      )
+        `;
+      })
       .join('');
 
     historyList.querySelectorAll('[data-history-id]').forEach((button) => {
@@ -353,9 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     syncPhotoControls();
 
-    if (memberFormSubmitButton) {
-      memberFormSubmitButton.textContent = 'Add member';
-    }
+    updateMemberFormLabels();
 
     if (memberFormCancelButton) {
       memberFormCancelButton.classList.add('hidden');
@@ -376,9 +513,7 @@ document.addEventListener('DOMContentLoaded', () => {
     roleInput.value = member.role || '';
     photoInput.value = member.photo || '';
 
-    if (memberFormSubmitButton) {
-      memberFormSubmitButton.textContent = 'Update member';
-    }
+    updateMemberFormLabels();
 
     if (memberFormCancelButton) {
       memberFormCancelButton.classList.remove('hidden');
@@ -393,7 +528,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (!members.length) {
-      memberList.innerHTML = '<li class="member-empty">No members yet.</li>';
+      memberList.innerHTML = `<li class="member-empty">${escapeHtml(t('admin.noMembers', 'No members yet.'))}</li>`;
       return;
     }
 
@@ -401,14 +536,14 @@ document.addEventListener('DOMContentLoaded', () => {
       .map(
         (member) => `
           <li class="member-item">
-            <img src="${member.photo || 'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=800&q=80'}" alt="${member.name}" />
+            <img src="${escapeHtml(member.photo || FALLBACK_MEMBER_PHOTO)}" alt="${escapeHtml(member.name)}" />
             <div class="member-content">
-              <h4>${member.name}</h4>
-              <p>${member.role}</p>
+              <h4>${escapeHtml(member.name)}</h4>
+              <p>${escapeHtml(member.role)}</p>
             </div>
             <div class="member-actions">
-              <button type="button" class="button button-secondary member-edit" data-member-id="${member.id}">Edit</button>
-              <button type="button" class="button button-secondary member-delete" data-member-id="${member.id}">Remove</button>
+              <button type="button" class="button button-secondary member-edit" data-member-id="${member.id}">${escapeHtml(t('admin.edit', 'Edit'))}</button>
+              <button type="button" class="button button-secondary member-delete" data-member-id="${member.id}">${escapeHtml(t('admin.remove', 'Remove'))}</button>
             </div>
           </li>
         `
@@ -435,18 +570,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function renderTeam() {
     const state = await getStoredState();
+    const summaryText = state.summary && String(state.summary).trim() ? state.summary : t('team.defaultSummary', '');
 
     if (teamSummaryText) {
-      teamSummaryText.textContent = state.summary;
+      teamSummaryText.textContent = summaryText;
     }
 
     if (teamCoverPhoto) {
       teamCoverPhoto.src = state.photo;
-      teamCoverPhoto.alt = 'Cloud Automate team';
+      teamCoverPhoto.alt = t('team.coverAlt', 'Cloud Automate team');
     }
 
     if (teamSummaryInput) {
-      teamSummaryInput.value = state.summary;
+      teamSummaryInput.value = summaryText;
     }
 
     if (teamPhotoInput) {
@@ -462,10 +598,10 @@ document.addEventListener('DOMContentLoaded', () => {
         .map(
           (member) => `
             <div class="team-member reveal" style="opacity:1; transform:none;">
-              <img src="${member.photo || 'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=800&q=80'}" alt="${member.name}" />
+              <img src="${escapeHtml(member.photo || FALLBACK_MEMBER_PHOTO)}" alt="${escapeHtml(member.name)}" />
               <div class="member-copy">
-                <h3>${member.name}</h3>
-                <p>${member.role}</p>
+                <h3>${escapeHtml(member.name)}</h3>
+                <p>${escapeHtml(member.role)}</p>
               </div>
             </div>
           `
@@ -509,7 +645,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    adminError.textContent = 'Incorrect password. Please try again.';
+    adminError.textContent = t('admin.wrongPassword', 'Incorrect password. Please try again.');
   }
 
   function lockAdmin() {
@@ -560,7 +696,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const button = form.querySelector('button[type="submit"]');
       const originalText = button.textContent;
-      button.textContent = 'Request Sent';
+      button.textContent = t('form.sent', 'Request Sent');
       button.disabled = true;
       setTimeout(() => {
         button.textContent = originalText;
@@ -669,16 +805,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   memberFormCancelButton?.addEventListener('click', resetMemberForm);
 
-  document.querySelectorAll('.member-delete').forEach((button) => {
-    button.addEventListener('click', async () => {
-      const nextState = await getStoredState();
-      nextState.members = nextState.members.filter((member) => member.id !== Number(button.dataset.memberId));
-      await persistTeamState(nextState);
-    });
-  });
-
+  applyTheme(getStoredTheme());
   syncPhotoControls();
-  renderHistory();
-  renderContactMessages();
-  renderTeam();
+  applyLanguage(getStoredLanguage());
 });
